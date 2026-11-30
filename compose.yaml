@@ -1,0 +1,29 @@
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: bft
+      MYSQL_USER: bft
+      MYSQL_PASSWORD: bft-local-pass
+      MYSQL_ROOT_PASSWORD: root-local-pass
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--default-storage-engine=InnoDB"]
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -u$$MYSQL_USER -p$$MYSQL_PASSWORD -D $$MYSQL_DATABASE -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    volumes: ["mysql_data:/var/lib/mysql", "./mysql-init:/docker-entrypoint-initdb.d:ro"]
+  web:
+    build: .
+    environment:
+      MYSQL_HOST: db
+      MYSQL_DATABASE: bft
+      MYSQL_USER: bft
+      MYSQL_PASSWORD: bft-local-pass
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py seed_demo && python manage.py runserver 0.0.0.0:8000"]
+volumes:
+  mysql_data:

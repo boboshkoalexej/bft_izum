@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Создание заявки · БФТ{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'dashboard' %}">← К реестру</a>
+<div class="section-head create-title"><div><span class="eyebrow">Личный кабинет · Инициатор</span><h1>Создание заявки</h1><p>Добавьте позиции оборудования, виртуальных ресурсов и ПО.</p></div><span class="tag">Прототип · Черновик</span></div>
+<section class="note prototype-note"><svg class="icon"><use href="#i-info"/></svg><div><b>Демонстрационный режим.</b> Черновик хранится в браузере, не в MySQL. Отправка на согласование не выполняется. Только тестовые данные.</div></section>
+<div class="create-grid" id="request-prototype" data-user="{{ user.pk }}">
+  <div class="editor-column">
+    <section class="card common"><h2><span class="step-number">01</span> Общие сведения</h2><div class="field-grid"><div><label>Подразделение</label><div class="readonly">{{ user.department.name }}</div></div><div><label>Инициатор</label><div class="readonly">{{ user.full_name }}</div></div></div><small>Номер заявки присваивается сервером при реальной регистрации (чекпоинт 2).</small></section>
+    <section class="card editor"><h2><span class="step-number">02</span> <span id="editor-title">Добавление позиции</span></h2><form id="position-form" novalidate>
+      <label>Категория ресурса</label><div class="category-tabs" role="group" aria-label="Категория ресурса"><button type="button" data-category="equipment" aria-pressed="true"><svg class="icon"><use href="#i-monitor"/></svg>Оборудование</button><button type="button" data-category="vm" aria-pressed="false"><svg class="icon"><use href="#i-cpu"/></svg>Виртуализация</button><button type="button" data-category="software" aria-pressed="false"><svg class="icon"><use href="#i-code"/></svg>ПО</button></div>
+      <div id="category-fields"></div>
+      <div class="field"><label for="reason">Обоснование потребности <span class="required">*</span></label><textarea id="reason" name="reason" rows="2" maxlength="2000" placeholder="Для чего необходим ресурс?"></textarea></div>
+      <div id="feedback" class="feedback" aria-live="polite"></div>
+      <div id="form-errors" class="error-summary" role="alert" hidden></div>
+      <div class="actions"><button id="add-position" type="submit">+ Добавить позицию</button><button type="button" class="secondary" id="cancel-edit" hidden>Отменить правку</button></div>
+    </form></section>
+  </div>
+  <aside class="card summary"><div class="section-head"><h2><span class="step-number">03</span> Позиции заявки</h2><span id="count" class="tag">0 позиций</span></div><div id="positions"></div><div class="summary-actions"><button id="save-draft" class="secondary" type="button">Сохранить черновик</button><button id="preview" type="button">Проверить заявку</button><button id="clear-draft" class="text-button" type="button">Очистить черновик</button></div><p id="notice" class="muted" role="status"></p><div id="preview-result" aria-live="polite" hidden></div></aside>
+</div>
+<script defer src="{% static 'request_form.js' %}?v=modern3"></script>
+{% endblock %}
