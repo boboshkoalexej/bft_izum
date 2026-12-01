@@ -1,0 +1,3 @@
+<form method="get" class="card"><div class="field-grid">{% for f in form %}<div>{{ f.label_tag }} {{ f }} {{ f.errors }}</div>{% endfor %}</div>{{ form.non_field_errors }}
+{% if show_late %}<p><label><input type="checkbox" name="late" value="1" {% if request.GET.late == '1' %}checked{% endif %}> Только просроченные</label></p>{% endif %}
+<p><button>Применить</button> <a href="{{ request.path }}">Сбросить</a></p></form>

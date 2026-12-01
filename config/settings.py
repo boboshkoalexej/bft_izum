@@ -22,3 +22,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'dashboard'
 LOGOUT_REDIRECT_URL = 'login'
+
+# Pilot targets, in calendar hours. Adjust to the customer's agreed timetable.
+STAGE_HOURS = {'На согласовании':48, 'На доработке':72, 'На утверждении':48,
+               'Утверждена':24, 'В исполнении':120, 'Исполнена':24}

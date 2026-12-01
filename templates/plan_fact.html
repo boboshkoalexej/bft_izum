@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}План и факт · ИЗЮМ{% endblock %}{% block content %}
+<h1>Отчёт план/факт</h1><p>Утверждённые позиции. Отклонение = факт минус утверждённый план. Прочерк означает отсутствие сопоставимого значения.</p>
+{% include 'analytics_filters.html' %}
+<section class="card"><h2>Итоги по сопоставимым данным</h2><p>Итоги включают только строки с известными планом и фактом. Суммы разделены по периоду цены.</p><div class="scroll"><table><thead><tr><th>Показатель</th><th>План</th><th>Факт</th><th>Отклонение</th><th>Позиций</th></tr></thead><tbody>
+{% for label,p,a,d,n in totals %}<tr><td>{{ label }}</td><td>{{ p }}</td><td>{{ a }}</td><td>{{ d }}</td><td>{{ n }}</td></tr>{% empty %}<tr><td colspan="5">Нет сопоставимых данных.</td></tr>{% endfor %}</tbody></table></div></section>
+<h2>Позиции · {{ page.paginator.count }}</h2>
+{% for item in page %}<article class="card"><h3><a href="{% url 'request_detail' item.demand_id %}#position-{{ item.pk }}">{{ item.demand.number }} · №{{ item.number }}</a> · {{ item.category }}</h3>
+<p>{{ item.status }} · Утверждённая редакция {{ item.approved_revision.number }}{% if item.approved_revision.test_estimate %} · Стендовая стоимость{% endif %}</p>
+<div class="scroll"><table><thead><tr><th>Показатель</th><th>План</th><th>Факт</th><th>Отклонение</th></tr></thead><tbody>{% for label,p,a,d in item.rows %}<tr><td>{{ label }}</td><td>{{ p|default_if_none:'—' }}</td><td>{{ a|default_if_none:'—' }}</td><td>{{ d|default_if_none:'—' }}</td></tr>{% endfor %}</tbody></table></div>{% if item.execution.deviation_reason %}<p>Причина: {{ item.execution.deviation_reason }}</p>{% endif %}</article>{% empty %}<p>Нет утверждённых позиций по выбранным условиям.</p>{% endfor %}{% include 'analytics_pages.html' %}{% endblock %}
