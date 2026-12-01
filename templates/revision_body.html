@@ -1,0 +1,8 @@
+<p>{{ r.justification }}</p>
+{% if item.category == 'Виртуализация' %}
+<p>{{ r.validation_details.pool_name|default:"" }} · {{ r.vcpu|default_if_none:"—" }} vCPU · {{ r.ram|default_if_none:"—" }} ГБ RAM · {{ r.hdd|default_if_none:"—" }} ГБ HDD</p>
+{% if r.start_date or r.end_date %}<p>Период проекта: {{ r.start_date|default:'—' }} — {{ r.end_date|default:'—' }}</p>{% endif %}
+{% if r.estimated_cost != None %}<p>Оценка: {{ r.estimated_cost }} ₽/мес. · {{ r.tariff.version }}{% if r.test_estimate %} (стендовая){% endif %}</p>{% endif %}
+{% else %}<p>{{ r.requested_name }} · Количество: {{ r.quantity|default_if_none:'—' }} · Получатели: {{ r.recipients|default:'—' }} · Квартал: {{ r.quarter|default:'—' }} {{ r.operation }}</p>{% endif %}
+<p>Проверка при подаче: {{ r.validation_status }}</p>
+{% for warning in r.validation_details.warnings %}<p class="warning">{{ warning }}</p>{% endfor %}
