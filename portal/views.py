@@ -15,6 +15,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from .models import Demand, Role, RequestStatus, User, History, Revision, Execution, ItemStatus
 from .services.submission import current_tariff, inventory, validate_item, save_item, assess_shared_pools, profile_for
 from .services.access import visible_items
+from .services.costing import preview_estimates
 
 @require_GET
 def health(request):
@@ -108,7 +109,8 @@ def request_create(request):
         if mode == 'preview':
             for number, (_, _, _, values) in enumerate(checked, 1):
                 warnings.extend(f'№{number}: {msg}' for msg in values['validation_details']['warnings'])
-            return JsonResponse({'message': 'Заявка готова к подаче.', 'warnings': warnings})
+            return JsonResponse({'message': 'Заявка готова к подаче.', 'warnings': warnings,
+                                 **preview_estimates(checked)})
         demand = Demand.objects.create(number=uuid.uuid4().hex.upper(), submission_key=key,
             submission_digest=digest, initiator=request.user, department=request.user.department,
             status=RequestStatus.PROCESSING)
