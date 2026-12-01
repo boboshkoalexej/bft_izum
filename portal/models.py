@@ -73,6 +73,15 @@ class ResourcePool(models.Model):
         db_table = 'пулы_ресурсов'
         constraints = [models.CheckConstraint(condition=models.Q(**{f'total_{r}__isnull':True}) | models.Q(**{f'total_{r}__gte':models.F(f'used_{r}')+models.F(f'reserved_{r}')}),name=f'pool_capacity_{r}') for r in ('vcpu','ram','hdd')]
 
+class ConsumptionProfile(models.Model):
+    """Reference consumption from the survey, independent of pool capacity."""
+    department = models.OneToOneField(Department, on_delete=models.CASCADE)
+    vcpu = models.DecimalField(max_digits=20, decimal_places=6)
+    ram = models.DecimalField(max_digits=20, decimal_places=6)
+    hdd = models.DecimalField(max_digits=20, decimal_places=6)
+    source = models.CharField(max_length=255)
+
+
 class RoutingRule(models.Model):
     category = models.CharField(max_length=32,choices=Category.choices,db_column='категория')
     pool = models.ForeignKey(ResourcePool,null=True,blank=True,on_delete=models.PROTECT,db_column='пул_id')
@@ -104,6 +113,8 @@ class Tariff(models.Model):
     class Meta: db_table = 'тарифы'
 
 class Demand(models.Model):
+    submission_key = models.UUIDField(null=True, unique=True)
+    submission_digest = models.CharField(max_length=64, blank=True)
     number = models.CharField(max_length=32,unique=True,db_column='номер_заявки')
     initiator = models.ForeignKey(User,on_delete=models.PROTECT,db_column='инициатор_id')
     department = models.ForeignKey(Department,on_delete=models.PROTECT,db_column='подразделение_id')
@@ -131,6 +142,7 @@ class DemandItem(models.Model):
         constraints = [models.UniqueConstraint(fields=['demand','number'],name='uq_demand_item')]
 
 class Revision(models.Model):
+    requested_name = models.CharField(max_length=255, blank=True)
     item = models.ForeignKey(DemandItem,on_delete=models.PROTECT,related_name='revisions',db_column='позиция_id')
     number = models.PositiveIntegerField(db_column='номер_редакции')
     justification = models.TextField(db_column='обоснование')

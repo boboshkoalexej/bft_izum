@@ -8,6 +8,7 @@ from django.urls import reverse
 from portal.models import (
     CatalogItem,
     Category,
+    ConsumptionProfile,
     Demand,
     DemandItem,
     Department,
@@ -65,9 +66,9 @@ class SkeletonTests(TestCase):
         self.client.force_login(self.owner)
         self.assertEqual(self.client.get(reverse('request_create')).status_code, 403)
 
-    def test_create_prototype_no_post(self):
+    def test_create_rejects_unsupported_content_type(self):
         self.client.force_login(self.a)
-        self.assertEqual(self.client.post(reverse('request_create')).status_code, 405)
+        self.assertEqual(self.client.post(reverse('request_create')).status_code, 415)
 
 
 class DomainAndIntegrityTests(TestCase):
@@ -79,7 +80,6 @@ class DomainAndIntegrityTests(TestCase):
             monthly_cost((-1, 4, 20), rates)
 
     def test_vm_shortage_and_unknown_pool(self):
-        # Свободно: 5 vCPU, 32 RAM, 200 HDD
         self.assertEqual(shortage((2, 4, 20), (100, 256, 2000), (95, 224, 1800), (0, 0, 0)), (0, 0, 0))
         self.assertEqual(shortage((6, 4, 20), (100, 256, 2000), (95, 224, 1800), (0, 0, 0)), (1, 0, 0))
         self.assertIsNone(shortage((2, 4, 20), (None, None, None), (0, 0, 0), (0, 0, 0)))
@@ -124,13 +124,17 @@ class DomainAndIntegrityTests(TestCase):
 class SeedDemoAndAccessTests(TestCase):
     def test_seed_demo_creates_complete_dataset_idempotently(self):
         call_command('seed_demo')
-        call_command('seed_demo')  # повторный запуск не дублирует записи
+        call_command('seed_demo')
 
         self.assertEqual(User.objects.filter(email__endswith='@demo.local').count(), 4)
-        self.assertEqual(ResourcePool.objects.count(), 3)
-        self.assertTrue(Tariff.objects.filter(version='TEST-2027-v1', active=True).exists())
+        self.assertEqual(ResourcePool.objects.count(), 4)
+        self.assertTrue(Tariff.objects.filter(version='DEMO-MONTH', active=True).exists())
         self.assertEqual(CatalogItem.objects.count(), 4)
-        self.assertEqual(Demand.objects.filter(number__in=['DEMO-001', 'DEMO-002', 'DEMO-003']).count(), 3)
+        self.assertTrue(ConsumptionProfile.objects.filter(department__code='DEMO').exists())
+        self.assertEqual(
+            Demand.objects.filter(number__in=['DEMO-001', 'DEMO-002', 'DEMO-003', 'DEMO-EXEC-001']).count(),
+            4,
+        )
 
         # Проверка DEMO-002: дефицит ВМ и 2 редакции после возврата на доработку
         d2_vm = DemandItem.objects.get(demand__number='DEMO-002', number=1)
@@ -147,8 +151,8 @@ class SeedDemoAndAccessTests(TestCase):
         self.assertTrue(Reservation.objects.filter(item=d3_item, status='Выделено').exists())
         self.assertTrue(Execution.objects.filter(item=d3_item).exists())
 
-        # Проверка видимости позиций по ролям
+        # Проверка видимости позиций по ролям (3 + 2 + 2 + 1 = 8)
         initiator = User.objects.get(email='initiator@demo.local')
         approver = User.objects.get(email='approver@demo.local')
-        self.assertEqual(visible_items(initiator).count(), 6)
-        self.assertEqual(visible_items(approver).count(), 6)
+        self.assertEqual(visible_items(initiator).count(), 8)
+        self.assertEqual(visible_items(approver).count(), 8)

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Позиция №{{ item.number }} · {{ item.demand.number }}{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'request_detail' item.demand_id %}#position-{{ item.pk }}">← К карточке заявки {{ item.demand.number }}</a>
+<div class="section-head page-heading"><div><h1>Позиция №{{ item.number }}</h1><p>{{ item.category }} · {{ item.demand.number }} · редакция {{ item.current_revision.number }}</p></div><span class="status-pill">{{ item.status }}</span></div>
+{% if stale %}
+<p class="error-summary" role="alert">Позиция уже изменилась. Откройте карточку, чтобы увидеть действующую редакцию и доступные действия.</p>
+{% else %}
+<section class="card">
+{% if error %}<p class="error-summary" role="alert">{{ error }}</p>{% endif %}
+{% if previous_return %}<p><strong>Причина предыдущего возврата</strong> · {{ previous_return.user.full_name }}</p><p>{{ previous_return.comment }}</p>{% endif %}
+{% if current_event %}<p><strong>{% if form %}Причина возврата{% else %}{{ current_event.action }}{% endif %}</strong> · {{ current_event.user.full_name }} · {{ current_event.created_at|date:'d.m.Y H:i' }}</p>
+{% if current_event.comment %}<p>{{ current_event.comment }}</p>{% endif %}{% endif %}
+{% if changes %}<details open><summary>Изменения в редакции {{ item.current_revision.number }}</summary>
+<div class="scroll"><table><thead><tr><th>Поле</th><th>Было</th><th>Стало</th></tr></thead><tbody>
+{% for label,before,after in changes %}<tr><th>{{ label }}</th><td>{{ before|default_if_none:"—" }}</td><td>{{ after|default_if_none:"—" }}</td></tr>{% endfor %}
+</tbody></table></div></details>{% endif %}
+<form method="post">{% csrf_token %}
+<input type="hidden" name="version" value="{{ item.current_revision_id }}">
+<input type="hidden" name="stage" value="{{ item.status }}">
+{% if form %}
+<h2>Доработка позиции</h2>
+{{ form.as_p }}
+{% else %}
+<h2>{{ item.current_revision.requested_name|default:item.category }}</h2>
+{% include "revision_body.html" with r=item.current_revision %}
+{% endif %}
+<p><label for="decision-comment">Комментарий{% if not form %} · обязателен для возврата и отклонения{% endif %}</label>
+<textarea id="decision-comment" name="comment" rows="3" maxlength="2000">{{ request.POST.comment }}</textarea></p>
+<div class="actions">
+{% if form %}<button name="action" value="resubmit">Повторно подать позицию</button>
+{% else %}
+{% if user.role == 'Владелец ресурса' %}<button name="action" value="agree">Согласовать и передать на утверждение</button>{% elif user.role == 'Утверждающий' %}<button name="action" value="approve">Утвердить позицию</button>{% endif %}
+<button class="secondary" name="action" value="return">Вернуть на доработку</button>
+<button class="secondary" name="action" value="reject">Отклонить позицию</button>
+{% endif %}</div></form></section>{% endif %}
+{% endblock %}

@@ -10,6 +10,7 @@ class DomainChecks(unittest.TestCase):
         self.assertEqual(shortage((5,4,20),(10,32,200),(5,0,0),(0,0,0)),(0,0,0))
     def test_unknown_pool(self):
         self.assertIsNone(shortage((6,4,20),(None,32,200),(5,0,0),(0,0,0)))
+        self.assertEqual(shortage((0,4,0),(None,32,None),(0,0,0),(0,0,0)),(0,0,0))
     def test_aggregate(self):
         self.assertEqual(aggregate_status(['Закрыта','Отклонена']),'Завершена')
         self.assertEqual(aggregate_status(['Отклонена']),'Отклонена')

@@ -7,6 +7,7 @@ from django.utils import timezone
 from portal.models import (
     CatalogItem,
     Category,
+    ConsumptionProfile,
     Demand,
     DemandItem,
     Department,
@@ -26,11 +27,11 @@ from portal.services.domain import monthly_cost
 
 
 class Command(BaseCommand):
-    help = 'Создаёт справочники, тарифы, пулы ВМ, 4 роли и 3 демонстрационные заявки.'
+    help = 'Создаёт демонстрационные записи для всех 4 критериев; не перезаписывает существующих пользователей.'
 
     @transaction.atomic
     def handle(self, *args, **options):
-        dep_demo, _ = Department.objects.get_or_create(
+        dep, _ = Department.objects.get_or_create(
             code='DEMO',
             defaults={'name': 'Демонстрационное подразделение'},
         )
@@ -38,218 +39,264 @@ class Command(BaseCommand):
             code='DIT',
             defaults={'name': 'Департамент информационных технологий'},
         )
+        ConsumptionProfile.objects.get_or_create(
+            department=dep,
+            defaults={
+                'vcpu': 4,
+                'ram': 16,
+                'hdd': 150,
+                'source': 'Стендовый профиль из опросного листа 2027, лист 3, строка 5',
+            },
+        )
 
         # 1. Пользователи всех 4 ролей
         users = {}
-        role_specs = [
-            ('initiator', Role.INITIATOR, 'Демо: Инициатор'),
-            ('owner', Role.OWNER, 'Демо: Владелец ресурса'),
-            ('approver', Role.APPROVER, 'Демо: Утверждающий'),
-            ('executor', Role.EXECUTOR, 'Демо: Исполнитель'),
-        ]
-        for prefix, role, full_name in role_specs:
+        for prefix, role in [
+            ('initiator', Role.INITIATOR),
+            ('owner', Role.OWNER),
+            ('approver', Role.APPROVER),
+            ('executor', Role.EXECUTOR),
+        ]:
             email = f'{prefix}@demo.local'
             user = User.objects.filter(email=email).first()
             if user is None:
                 user = User.objects.create_user(
                     email,
                     password='Demo-Only-2027!',
-                    department=dep_demo,
-                    full_name=full_name,
+                    department=dep,
+                    full_name=f'Демо: {role}',
                     role=role,
                 )
             users[role] = user
 
         # 2. Пулы ресурсов ВМ (включая остаток 5/32/200 и пул без данных NULL)
-        pool_std, _ = ResourcePool.objects.update_or_create(
-            name='Стендовый пул (остаток 5 / 32 / 200)',
+        pool, _ = ResourcePool.objects.get_or_create(
+            name='Стендовый пул',
             defaults={
-                'total_vcpu': 100, 'used_vcpu': 95, 'reserved_vcpu': 0,
-                'total_ram': 256, 'used_ram': 224, 'reserved_ram': 0,
-                'total_hdd': 2000, 'used_hdd': 1800, 'reserved_hdd': 0,
+                'total_vcpu': 200, 'used_vcpu': 80,
+                'total_ram': 512, 'used_ram': 128,
+                'total_hdd': 2000, 'used_hdd': 500,
             },
         )
-        pool_main, _ = ResourcePool.objects.update_or_create(
-            name='Основной пул ЦОД-1',
-            defaults={
-                'total_vcpu': 200, 'used_vcpu': 80, 'reserved_vcpu': 0,
-                'total_ram': 512, 'used_ram': 128, 'reserved_ram': 0,
-                'total_hdd': 2000, 'used_hdd': 500, 'reserved_hdd': 0,
-            },
+        pool_edu, _ = ResourcePool.objects.get_or_create(
+            name='Учебный пул',
+            defaults={'total_vcpu': 5, 'total_ram': 32, 'total_hdd': 200},
         )
-        ResourcePool.objects.update_or_create(
-            name='Пул без сведений о ёмкости (тест В-06)',
+        pool_unknown, _ = ResourcePool.objects.get_or_create(
+            name='Пул без данных об остатке',
+            defaults={'total_vcpu': None, 'total_ram': None, 'total_hdd': None},
+        )
+        execution_pool, _ = ResourcePool.objects.get_or_create(
+            name='Учебный пул исполнения',
             defaults={
-                'total_vcpu': None, 'used_vcpu': 0, 'reserved_vcpu': 0,
-                'total_ram': None, 'used_ram': 0, 'reserved_ram': 0,
-                'total_hdd': None, 'used_hdd': 0, 'reserved_hdd': 0,
+                'total_vcpu': 20, 'used_vcpu': 0, 'reserved_vcpu': 0,
+                'total_ram': 64, 'used_ram': 0, 'reserved_ram': 0,
+                'total_hdd': 500, 'used_hdd': 0, 'reserved_hdd': 0,
             },
         )
 
-        # 3. Действующий стендовый тариф ВМ (2/4/20 = 965.31 руб./мес.)
-        tariff, _ = Tariff.objects.update_or_create(
-            version='TEST-2027-v1',
+        # 3. Действующий тариф ВМ (2/4/20 = 965.31 руб./мес.)
+        tariff, _ = Tariff.objects.get_or_create(
+            version='DEMO-MONTH',
             defaults={
                 'vcpu_rate': Decimal('15.3420'),
                 'ram_rate': Decimal('119.1310'),
                 'hdd_rate': Decimal('22.9050'),
                 'period': 'месяц',
-                'valid_from': date(2027, 1, 1),
-                'valid_to': None,
+                'valid_from': date(2020, 1, 1),
                 'test': True,
                 'active': True,
             },
         )
 
         # 4. Каталог оборудования и ПО (в реестре РФ и вне реестра РФ)
-        hw_ok, _ = CatalogItem.objects.get_or_create(
+        laptop, _ = CatalogItem.objects.get_or_create(
             category=Category.EQUIPMENT,
-            name='Ноутбук Aquarius Cmp NS685',
-            defaults={
-                'unit_price': Decimal('115000.00'),
-                'price_period': 'разово',
-                'in_registry': True,
-                'active': True,
-            },
+            name='Учебный ноутбук',
+            defaults={'unit_price': Decimal('115000.00'), 'price_period': 'разово', 'in_registry': True},
         )
         CatalogItem.objects.get_or_create(
             category=Category.EQUIPMENT,
             name='Apple MacBook Pro 16 (вне реестра РФ)',
-            defaults={
-                'unit_price': Decimal('290000.00'),
-                'price_period': 'разово',
-                'in_registry': False,
-                'active': True,
-            },
+            defaults={'unit_price': Decimal('290000.00'), 'price_period': 'разово', 'in_registry': False},
         )
         sw_ok, _ = CatalogItem.objects.get_or_create(
             category=Category.SOFTWARE,
-            name='МойОфис Стандартный (лицензия)',
-            defaults={
-                'unit_price': Decimal('12500.00'),
-                'price_period': 'год',
-                'in_registry': True,
-                'active': True,
-            },
+            name='Учебный редактор',
+            defaults={'unit_price': Decimal('12500.00'), 'price_period': 'год', 'in_registry': True},
         )
         sw_foreign, _ = CatalogItem.objects.get_or_create(
             category=Category.SOFTWARE,
             name='Figma Professional (вне реестра РФ)',
-            defaults={
-                'unit_price': Decimal('18000.00'),
-                'price_period': 'год',
-                'in_registry': False,
-                'active': True,
-            },
+            defaults={'unit_price': Decimal('18000.00'), 'price_period': 'год', 'in_registry': False},
         )
 
         # 5. Правила маршрутизации
-        for cat, p in (
-            (Category.EQUIPMENT, None),
-            (Category.SOFTWARE, None),
-            (Category.VM, pool_std),
-            (Category.VM, pool_main),
-        ):
+        for extra_pool in (pool_edu, pool_unknown):
             RoutingRule.objects.get_or_create(
-                category=cat,
-                pool=p,
+                category=Category.VM,
+                pool=extra_pool,
                 defaults={
                     'owner': users[Role.OWNER],
                     'approver': users[Role.APPROVER],
                     'executor': users[Role.EXECUTOR],
-                    'active': True,
+                },
+            )
+        for category in Category.values:
+            RoutingRule.objects.get_or_create(
+                category=category,
+                pool=pool if category == Category.VM else None,
+                defaults={
+                    'owner': users[Role.OWNER],
+                    'approver': users[Role.APPROVER],
+                    'executor': users[Role.EXECUTOR],
                 },
             )
 
         rates = (tariff.vcpu_rate, tariff.ram_rate, tariff.hdd_rate)
 
-        # 6. Заявка DEMO-001: все 3 категории на согласовании у владельца ресурса
-        d1, d1_created = Demand.objects.get_or_create(
+        # 6. Заявка DEMO-001 (этап согласования)
+        demand, _ = Demand.objects.get_or_create(
             number='DEMO-001',
             defaults={
                 'initiator': users[Role.INITIATOR],
-                'department': dep_demo,
+                'department': dep,
                 'status': RequestStatus.PROCESSING,
             },
         )
-        if d1_created:
-            # Позиция 1: Оборудование
-            i1_1 = DemandItem.objects.create(
-                demand=d1, number=1, category=Category.EQUIPMENT,
-                status=ItemStatus.REVIEW,
-                owner=users[Role.OWNER], approver=users[Role.APPROVER], executor=users[Role.EXECUTOR],
+        for n, category, qty in [(1, Category.EQUIPMENT, 3), (2, Category.VM, 100), (3, Category.SOFTWARE, 5)]:
+            item, created = DemandItem.objects.get_or_create(
+                demand=demand,
+                number=n,
+                defaults={
+                    'category': category,
+                    'status': ItemStatus.REVIEW,
+                    'pool': pool if category == Category.VM else None,
+                    'owner': users[Role.OWNER],
+                    'approver': users[Role.APPROVER],
+                    'executor': users[Role.EXECUTOR],
+                },
             )
-            r1_1 = Revision.objects.create(
-                item=i1_1, number=1,
-                justification='Рабочие места для новых аналитиков подразделения.',
-                catalog_item=hw_ok, quantity=3, recipients='Иванов А., Смирнова Е., Козлов Д.', quarter=1,
-                estimated_cost=Decimal('345000.00'), cost_period='разово',
-                validation_status='Корректно', author=users[Role.INITIATOR],
-            )
-            i1_1.current_revision = r1_1
-            i1_1.save(update_fields=['current_revision'])
-
-            # Позиция 2: ВМ (эталон 2 / 4 / 20 = 965.31 руб./мес.)
-            i1_2 = DemandItem.objects.create(
-                demand=d1, number=2, category=Category.VM,
-                status=ItemStatus.REVIEW, pool=pool_std,
-                owner=users[Role.OWNER], approver=users[Role.APPROVER], executor=users[Role.EXECUTOR],
-            )
-            r1_2 = Revision.objects.create(
-                item=i1_2, number=1,
-                justification='Стендовая ВМ для тестирования интеграционного модуля.',
-                vcpu=2, ram=4, hdd=20, volume_type='дополнительный',
-                start_date=date(2027, 2, 1), end_date=date(2027, 12, 31),
-                tariff=tariff, estimated_cost=monthly_cost((2, 4, 20), rates),
-                cost_period='месяц', test_estimate=True,
-                validation_status='Корректно', author=users[Role.INITIATOR],
-            )
-            i1_2.current_revision = r1_2
-            i1_2.save(update_fields=['current_revision'])
-
-            # Позиция 3: ПО
-            i1_3 = DemandItem.objects.create(
-                demand=d1, number=3, category=Category.SOFTWARE,
-                status=ItemStatus.REVIEW,
-                owner=users[Role.OWNER], approver=users[Role.APPROVER], executor=users[Role.EXECUTOR],
-            )
-            r1_3 = Revision.objects.create(
-                item=i1_3, number=1,
-                justification='Офисный пакет из отечественного реестра ПО.',
-                catalog_item=sw_ok, quantity=5, recipients='Отдел системного анализа', quarter=2,
-                operation='Закупка', estimated_cost=Decimal('62500.00'), cost_period='год',
-                validation_status='Корректно', author=users[Role.INITIATOR],
-            )
-            i1_3.current_revision = r1_3
-            i1_3.save(update_fields=['current_revision'])
-
-            for it, rev in ((i1_1, r1_1), (i1_2, r1_2), (i1_3, r1_3)):
-                History.objects.create(
-                    item=it, revision=rev, user=users[Role.INITIATOR], role=Role.INITIATOR,
-                    action='Подача заявки', from_status=ItemStatus.DRAFT, to_status=ItemStatus.REVIEW,
-                    comment='Первичная подача многопозиционной заявки.',
+            if created:
+                rev = Revision.objects.create(
+                    item=item,
+                    number=1,
+                    justification='Стендовая запись для проверки отображения, не прошедшая бизнес-валидацию.',
+                    quantity=None if category == Category.VM else qty,
+                    vcpu=qty if category == Category.VM else None,
+                    author=users[Role.INITIATOR],
                 )
+                item.current_revision = rev
+                item.save(update_fields=['current_revision'])
 
-        # 7. Заявка DEMO-002: этап утверждения (дефицит ВМ + 2 редакции после возврата на доработку)
+        # 7. Заявка DEMO-EXEC-001 (утверждена, с резервом ВМ для очереди исполнителя)
+        execution_demand, _ = Demand.objects.get_or_create(
+            number='DEMO-EXEC-001',
+            defaults={
+                'initiator': users[Role.INITIATOR],
+                'department': dep,
+                'status': RequestStatus.PROCESSING,
+            },
+        )
+        demo_items = [
+            {
+                'number': 1, 'category': Category.EQUIPMENT, 'pool': None,
+                'name': 'Учебный ноутбук', 'quantity': 3, 'catalog_item': laptop,
+            },
+            {
+                'number': 2, 'category': Category.VM, 'pool': execution_pool,
+                'name': 'Демонстрационная ВМ', 'vcpu': 2, 'ram': 4, 'hdd': 20,
+            },
+        ]
+        for spec in demo_items:
+            item, _ = DemandItem.objects.get_or_create(
+                demand=execution_demand,
+                number=spec['number'],
+                defaults={
+                    'category': spec['category'],
+                    'status': ItemStatus.APPROVED,
+                    'pool': spec['pool'],
+                    'owner': users[Role.OWNER],
+                    'approver': users[Role.APPROVER],
+                    'executor': users[Role.EXECUTOR],
+                },
+            )
+            revision = item.current_revision
+            if revision is None:
+                revision_data = {
+                    'item': item,
+                    'number': 1,
+                    'justification': 'Демонстрационная позиция для проверки исполнения.',
+                    'author': users[Role.INITIATOR],
+                    'validation_status': 'Корректно',
+                    'validation_details': {'warnings': []},
+                }
+                if spec['category'] == Category.VM:
+                    vcpu, ram, hdd = spec['vcpu'], spec['ram'], spec['hdd']
+                    revision_data.update({
+                        'vcpu': vcpu, 'ram': ram, 'hdd': hdd,
+                        'volume_type': 'Дополнительный',
+                        'tariff': tariff,
+                        'estimated_cost': monthly_cost((vcpu, ram, hdd), rates),
+                        'cost_period': 'месяц',
+                        'test_estimate': True,
+                        'validation_details': {
+                            'warnings': [],
+                            'tariff_choice': 'auto',
+                            'pool_name': execution_pool.name,
+                        },
+                    })
+                else:
+                    revision_data.update({
+                        'requested_name': spec['name'],
+                        'quantity': spec['quantity'],
+                        'catalog_item': spec['catalog_item'],
+                        'recipients': 'Демо-получатели',
+                        'quarter': 1,
+                    })
+                revision = Revision.objects.create(**revision_data)
+                item.current_revision = revision
+                item.approved_revision = revision
+                item.save(update_fields=['current_revision', 'approved_revision'])
+                for user, role, action, before, after in [
+                    (users[Role.INITIATOR], Role.INITIATOR, 'Подача заявки', ItemStatus.DRAFT, ItemStatus.REVIEW),
+                    (users[Role.OWNER], Role.OWNER, 'Согласование', ItemStatus.REVIEW, ItemStatus.APPROVAL),
+                    (users[Role.APPROVER], Role.APPROVER, 'Утверждение', ItemStatus.APPROVAL, ItemStatus.APPROVED),
+                ]:
+                    History.objects.create(
+                        item=item, revision=revision, user=user, role=role,
+                        action=action, from_status=before, to_status=after,
+                        comment='Демонстрационное решение.',
+                    )
+            if spec['category'] == Category.VM and not Reservation.objects.filter(item=item).exists():
+                reservation = Reservation.objects.create(
+                    item=item, pool=execution_pool, revision=revision,
+                    vcpu=spec['vcpu'], ram=spec['ram'], hdd=spec['hdd'], status='Зарезервировано',
+                )
+                execution_pool.reserved_vcpu += reservation.vcpu
+                execution_pool.reserved_ram += reservation.ram
+                execution_pool.reserved_hdd += reservation.hdd
+                execution_pool.save(update_fields=['reserved_vcpu', 'reserved_ram', 'reserved_hdd', 'updated_at'])
+
+        # 8. Заявка DEMO-002 (этап утверждения: дефицит ВМ + 2 редакции после возврата на доработку)
         d2, d2_created = Demand.objects.get_or_create(
             number='DEMO-002',
             defaults={
                 'initiator': users[Role.INITIATOR],
-                'department': dep_demo,
+                'department': dep,
                 'status': RequestStatus.PROCESSING,
             },
         )
         if d2_created:
-            # Позиция 1: ВМ сверх остатка (6 vCPU при свободном остатке 5 vCPU)
             i2_1 = DemandItem.objects.create(
                 demand=d2, number=1, category=Category.VM,
-                status=ItemStatus.APPROVAL, pool=pool_std, over_capacity=True,
+                status=ItemStatus.APPROVAL, pool=pool_edu, over_capacity=True,
                 owner=users[Role.OWNER], approver=users[Role.APPROVER], executor=users[Role.EXECUTOR],
             )
             r2_1 = Revision.objects.create(
                 item=i2_1, number=1,
                 justification='Нагрузочный стенд (запрос 6 vCPU при свободном остатке 5 vCPU).',
-                vcpu=6, ram=4, hdd=20, volume_type='дополнительный',
+                vcpu=6, ram=4, hdd=20, volume_type='Дополнительный',
                 start_date=date(2027, 3, 1), end_date=date(2027, 9, 30),
                 tariff=tariff, estimated_cost=monthly_cost((6, 4, 20), rates),
                 cost_period='месяц', test_estimate=True,
@@ -270,7 +317,6 @@ class Command(BaseCommand):
                 comment='Технически обосновано, но превышает остаток пула на 1 vCPU.',
             )
 
-            # Позиция 2: ПО с историей возврата на доработку и 2 редакциями
             i2_2 = DemandItem.objects.create(
                 demand=d2, number=2, category=Category.SOFTWARE,
                 status=ItemStatus.APPROVAL,
@@ -278,6 +324,7 @@ class Command(BaseCommand):
             )
             r2_2_v1 = Revision.objects.create(
                 item=i2_2, number=1,
+                requested_name='Figma Professional (вне реестра РФ)',
                 justification='Инструмент проектирования интерфейсов.',
                 catalog_item=sw_foreign, quantity=5, recipients='Команда UI/UX', quarter=1,
                 operation='Закупка', estimated_cost=Decimal('90000.00'), cost_period='год',
@@ -287,6 +334,7 @@ class Command(BaseCommand):
             )
             r2_2_v2 = Revision.objects.create(
                 item=i2_2, number=2,
+                requested_name='Учебный редактор',
                 justification='Заменено на отечественный аналог из реестра ПО по замечанию владельца.',
                 catalog_item=sw_ok, quantity=5, recipients='Команда UI/UX', quarter=1,
                 operation='Закупка', estimated_cost=Decimal('62500.00'), cost_period='год',
@@ -316,12 +364,12 @@ class Command(BaseCommand):
                 comment='Замечания устранены, позиция согласована.',
             )
 
-        # 8. Заявка DEMO-003: полностью завершённый цикл с резервом и фактом исполнения
+        # 9. Заявка DEMO-003 (завершённый цикл с резервом и фактом исполнения)
         d3, d3_created = Demand.objects.get_or_create(
             number='DEMO-003',
             defaults={
                 'initiator': users[Role.INITIATOR],
-                'department': dep_demo,
+                'department': dep,
                 'status': RequestStatus.COMPLETE,
             },
         )
@@ -329,13 +377,13 @@ class Command(BaseCommand):
             now = timezone.now()
             i3_1 = DemandItem.objects.create(
                 demand=d3, number=1, category=Category.VM,
-                status=ItemStatus.CLOSED, pool=pool_main,
+                status=ItemStatus.CLOSED, pool=pool,
                 owner=users[Role.OWNER], approver=users[Role.APPROVER], executor=users[Role.EXECUTOR],
             )
             r3_1 = Revision.objects.create(
                 item=i3_1, number=1,
                 justification='Выделение ВМ для пилотного контура.',
-                vcpu=2, ram=4, hdd=20, volume_type='дополнительный',
+                vcpu=2, ram=4, hdd=20, volume_type='Дополнительный',
                 start_date=date(2027, 1, 15), end_date=date(2027, 12, 31),
                 tariff=tariff, estimated_cost=monthly_cost((2, 4, 20), rates),
                 cost_period='месяц', test_estimate=True,
@@ -346,20 +394,20 @@ class Command(BaseCommand):
             i3_1.save(update_fields=['current_revision', 'approved_revision'])
 
             Reservation.objects.create(
-                item=i3_1, pool=pool_main, revision=r3_1,
+                item=i3_1, pool=pool, revision=r3_1,
                 vcpu=2, ram=4, hdd=20, status='Выделено',
             )
             Execution.objects.create(
                 item=i3_1, approved_revision=r3_1, executor=users[Role.EXECUTOR],
                 actual_vcpu=2, actual_ram=4, actual_hdd=20,
                 actual_cost=monthly_cost((2, 4, 20), rates),
-                comment='Виртуальная машина развёрнута в ЦОД-1 без отклонений.',
+                comment='Виртуальная машина развёрнута в ЦОД без отклонений.',
                 executed_at=now - timedelta(hours=2),
                 closed_at=now - timedelta(hours=1),
             )
             for act, f_st, t_st, actor_role, comm in [
                 ('Подача заявки', ItemStatus.DRAFT, ItemStatus.REVIEW, Role.INITIATOR, 'Запрос на пилотную ВМ.'),
-                ('Согласование', ItemStatus.REVIEW, ItemStatus.APPROVAL, Role.OWNER, 'Ресурсы в пуле ЦОД-1 подтверждены.'),
+                ('Согласование', ItemStatus.REVIEW, ItemStatus.APPROVAL, Role.OWNER, 'Ресурсы подтверждены.'),
                 ('Утверждение и резерв', ItemStatus.APPROVAL, ItemStatus.APPROVED, Role.APPROVER, 'Утверждено, создан резерв.'),
                 ('Взятие в работу', ItemStatus.APPROVED, ItemStatus.EXECUTING, Role.EXECUTOR, 'Начато развёртывание ВМ.'),
                 ('Фиксация исполнения', ItemStatus.EXECUTING, ItemStatus.DONE, Role.EXECUTOR, 'ВМ передана заказчику.'),
@@ -370,4 +418,4 @@ class Command(BaseCommand):
                     action=act, from_status=f_st, to_status=t_st, comment=comm,
                 )
 
-        self.stdout.write(self.style.SUCCESS('Демонстрационные данные (4 роли, 3 пула ВМ, тариф, каталог, DEMO-001..003) готовы.'))
+        self.stdout.write(self.style.SUCCESS('Демонстрационные записи готовы.'))
