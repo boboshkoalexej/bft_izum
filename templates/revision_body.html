@@ -1,8 +1,20 @@
-<p>{{ r.justification }}</p>
-{% if item.category == 'Виртуализация' %}
-<p>{{ r.validation_details.pool_name|default:"" }} · {{ r.vcpu|default_if_none:"—" }} vCPU · {{ r.ram|default_if_none:"—" }} ГБ RAM · {{ r.hdd|default_if_none:"—" }} ГБ HDD</p>
-{% if r.start_date or r.end_date %}<p>Период проекта: {{ r.start_date|default:'—' }} — {{ r.end_date|default:'—' }}</p>{% endif %}
-{% if r.estimated_cost != None %}<p>Оценка: {{ r.estimated_cost }} ₽/мес. · {{ r.tariff.version }}{% if r.test_estimate %} (стендовая){% endif %}</p>{% endif %}
-{% else %}<p>{{ r.requested_name }} · Количество: {{ r.quantity|default_if_none:'—' }} · Получатели: {{ r.recipients|default:'—' }} · Квартал: {{ r.quarter|default:'—' }} {{ r.operation }}</p>{% endif %}
-<p>Проверка при подаче: {{ r.validation_status }}</p>
+{% load l10n %}
+<div class="ui-facts" aria-label="Параметры и расчётная стоимость">
+  {% if item.category == 'Виртуализация' %}
+  <div><small>vCPU</small><strong>{{ r.vcpu|default_if_none:'—' }}</strong><span>ядер</span></div>
+  <div><small>RAM</small><strong>{{ r.ram|default_if_none:'—' }}</strong><span>ГБ</span></div>
+  <div><small>HDD</small><strong>{{ r.hdd|default_if_none:'—' }}</strong><span>ГБ</span></div>
+  {% else %}<div><small>Количество</small><strong>{{ r.quantity|default_if_none:'—' }}</strong><span>{% if item.category == 'ПО' %}лицензий{% else %}шт.{% endif %}</span></div><div><small>Квартал</small><strong>{{ r.quarter|default_if_none:'—' }}</strong><span>{{ r.operation|default:'Потребность' }}</span></div>{% endif %}
+  <div class="ui-cost"><small>Расчётная стоимость</small><strong>{% if r.estimated_cost != None %}{{ r.estimated_cost|floatformat:"2g" }} ₽{% else %}Не рассчитана{% endif %}</strong><span>{% if r.estimated_cost != None %}{% if r.cost_period == 'месяц' %}в месяц{% elif r.cost_period == 'год' %}в год{% else %}{{ r.cost_period|default:'Период не указан' }}{% endif %}{% if r.test_estimate %} · стендовая оценка{% endif %}{% else %}Требуется сверка цены или тарифа{% endif %}</span></div>
+</div>
+<div class="ui-info-grid"><div><h3>Обоснование потребности</h3><p class="ui-text">{{ r.justification|default:'Не указано' }}</p></div><div><h3>Сведения о ресурсе</h3><dl class="ui-definition">
+{% if item.category == 'Виртуализация' %}<dt>Пул в редакции</dt><dd>{{ r.validation_details.pool_name|default:'Не зафиксирован' }}</dd><dt>Тариф</dt><dd>{{ r.tariff.version|default:'Не определён' }}</dd><dt>Тип объёма</dt><dd>{{ r.volume_type|default:'Не указан' }}</dd>{% if r.start_date or r.end_date %}<dt>Даты проекта</dt><dd>{{ r.start_date|date:'d.m.Y'|default:'—' }} — {{ r.end_date|date:'d.m.Y'|default:'—' }}</dd>{% endif %}
+{% else %}<dt>Наименование</dt><dd>{{ r.requested_name|default:item.category }}</dd><dt>Получатели</dt><dd>{{ r.recipients|default:'—' }}</dd><dt>Каталог</dt><dd>{{ r.catalog_item.name|default:'Не сопоставлен' }}</dd>{% endif %}
+</dl></div></div>
+<section class="ui-check-panel {% if r.validation_status != 'Корректно' %}ui-warn{% endif %}"><div class="ui-check-head"><h3>Проверка при подаче редакции</h3><span class="status-pill" data-status="{{ r.validation_status }}">{{ r.validation_status }}</span></div>
+{% if item.category == 'Виртуализация' and r.deficit_details %}
+<div class="capacity-grid" aria-label="Проверка дефицита"><div><small>vCPU</small><strong>{% if r.deficit_details.vcpu == None %}Не проверено{% elif r.deficit_details.vcpu > 0 %}Дефицит {{ r.deficit_details.vcpu }}{% else %}Без дефицита{% endif %}</strong></div><div><small>RAM</small><strong>{% if r.deficit_details.ram == None %}Не проверено{% elif r.deficit_details.ram > 0 %}Дефицит {{ r.deficit_details.ram }} ГБ{% else %}Без дефицита{% endif %}</strong></div><div><small>HDD</small><strong>{% if r.deficit_details.hdd == None %}Не проверено{% elif r.deficit_details.hdd > 0 %}Дефицит {{ r.deficit_details.hdd }} ГБ{% else %}Без дефицита{% endif %}</strong></div></div>
+{% endif %}
+{% if r.validation_details.shared_deficit %}<p><b>Общий дефицит пула:</b> {% for resource, amount in r.validation_details.shared_deficit.items %}{{ resource }} — {{ amount }}{% if not forloop.last %} · {% endif %}{% endfor %}. Это общий дефицит позиций, а не отдельный резерв.</p>{% endif %}
 {% for warning in r.validation_details.warnings %}<p class="warning">{{ warning }}</p>{% endfor %}
+{% if item.category == 'Виртуализация' %}<small>Остатки относятся к моменту проверки. Перед утверждением сервер проверяет актуальные остатки повторно.</small>{% endif %}</section>

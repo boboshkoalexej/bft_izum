@@ -1,37 +1,25 @@
-{% extends "base.html" %}
+{% extends 'base.html' %}
 {% block title %}Позиция №{{ item.number }} · {{ item.demand.number }}{% endblock %}
 {% block content %}
 <a class="back-link" href="{% url 'request_detail' item.demand_id %}#position-{{ item.pk }}">← К карточке заявки {{ item.demand.number }}</a>
-<div class="section-head page-heading"><div><h1>Позиция №{{ item.number }}</h1><p>{{ item.category }} · {{ item.demand.number }} · редакция {{ item.current_revision.number }}</p></div><span class="status-pill">{{ item.status }}</span></div>
-{% if stale %}
-<p class="error-summary" role="alert">Позиция уже изменилась. Откройте карточку, чтобы увидеть действующую редакцию и доступные действия.</p>
+<div class="section-head page-heading"><div><span class="eyebrow">{% if user.role == 'Инициатор' %}Доработка{% elif user.role == 'Утверждающий' %}Утверждение{% else %}Согласование{% endif %} · {{ item.demand.number }}</span><h1>Позиция №{{ item.number }}</h1><p>{{ item.category }} · редакция {{ item.current_revision.number }}</p></div><span class="status-pill" data-status="{{ item.status }}">{{ item.status }}</span></div>
+{% if stale %}<section class="card ui-item"><p class="error-summary" role="alert">Позиция уже изменилась. Откройте карточку, чтобы увидеть действующую редакцию и доступные действия.</p><a class="button-link" href="{% url 'request_detail' item.demand_id %}#position-{{ item.pk }}">Вернуться к карточке</a></section>
 {% else %}
-<section class="card">
+<section class="card ui-item review-context"><h2>{{ item.current_revision.requested_name|default:item.category }}</h2>{% include 'position_stage.html' %}
 {% if error %}<p class="error-summary" role="alert">{{ error }}</p>{% endif %}
-{% if previous_return %}<p><strong>Причина предыдущего возврата</strong> · {{ previous_return.user.full_name }}</p><p>{{ previous_return.comment }}</p>{% endif %}
-{% if current_event %}<p><strong>{% if form %}Причина возврата{% else %}{{ current_event.action }}{% endif %}</strong> · {{ current_event.user.full_name }} · {{ current_event.created_at|date:'d.m.Y H:i' }}</p>
-{% if current_event.comment %}<p>{{ current_event.comment }}</p>{% endif %}{% endif %}
-{% if changes %}<details open><summary>Изменения в редакции {{ item.current_revision.number }}</summary>
-<div class="scroll"><table><thead><tr><th>Поле</th><th>Было</th><th>Стало</th></tr></thead><tbody>
-{% for label,before,after in changes %}<tr><th>{{ label }}</th><td>{{ before|default_if_none:"—" }}</td><td>{{ after|default_if_none:"—" }}</td></tr>{% endfor %}
-</tbody></table></div></details>{% endif %}
-<form method="post">{% csrf_token %}
-<input type="hidden" name="version" value="{{ item.current_revision_id }}">
-<input type="hidden" name="stage" value="{{ item.status }}">
-{% if form %}
-<h2>Доработка позиции</h2>
-{{ form.as_p }}
-{% else %}
-<h2>{{ item.current_revision.requested_name|default:item.category }}</h2>
-{% include "revision_body.html" with r=item.current_revision %}
+{% if previous_return %}<div class="ui-check-panel ui-warn"><h3>Причина предыдущего возврата</h3><small>{{ previous_return.user.full_name }}</small><p class="ui-text">{{ previous_return.comment }}</p></div>{% endif %}
+{% if current_event %}<div class="ui-check-panel"><h3>{% if form %}Причина возврата{% else %}{{ current_event.action }}{% endif %}</h3><small>{{ current_event.user.full_name }} · {{ current_event.created_at|date:'d.m.Y H:i' }}</small>{% if current_event.comment %}<p class="ui-text">{{ current_event.comment }}</p>{% endif %}</div>{% endif %}
+{% if changes %}<details class="ui-history" open><summary>Изменения в редакции {{ item.current_revision.number }}</summary><div class="scroll"><table class="ui-table plan-table"><thead><tr><th>Поле</th><th>Было</th><th>Стало</th></tr></thead><tbody>{% for label,before,after in changes %}<tr><th scope="row">{{ label }}</th><td>{{ before|default_if_none:'—' }}</td><td>{{ after|default_if_none:'—' }}</td></tr>{% endfor %}</tbody></table></div></details>{% endif %}
+{% if not form %}{% include 'revision_body.html' with r=item.current_revision %}{% endif %}
+</section>
+<section class="card ui-item decision-panel"><div class="section-head"><div><span class="eyebrow">Следующий шаг</span><h2>{% if form %}Доработка позиции{% else %}Решение по позиции{% endif %}</h2><p class="muted">{% if form %}Исправьте данные и отправьте новую редакцию. История предыдущей версии сохранится.{% elif user.role == 'Утверждающий' %}При утверждении ВМ сервер повторно проверит остаток и создаст резерв только при наличии ресурсов.{% else %}Согласуйте потребность или укажите причину возврата либо отказа.{% endif %}</p></div></div>
+<form method="post" class="workflow-form" data-review-form>{% csrf_token %}
+<input type="hidden" name="version" value="{{ item.current_revision_id }}"><input type="hidden" name="stage" value="{{ item.status }}">
+{% if form %}<div class="correction-fields">{{ form.as_p }}</div>{% endif %}
+<div class="ui-form-field"><label for="decision-comment">Комментарий{% if not form %} <span class="muted">· обязателен для возврата и отклонения</span>{% endif %}</label><textarea id="decision-comment" name="comment" rows="4" maxlength="2000" placeholder="{% if form %}Что изменено?{% else %}Обоснование решения…{% endif %}">{{ request.POST.comment }}</textarea><small data-decision-hint aria-live="polite"></small></div>
+<div class="actions workflow-actions">
+{% if form %}<button name="action" value="resubmit">Повторно подать позицию <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+{% else %}{% if user.role == 'Владелец ресурса' %}<button name="action" value="agree">Согласовать и передать на утверждение</button>{% elif user.role == 'Утверждающий' %}<button name="action" value="approve">Утвердить позицию</button>{% endif %}<button class="secondary return-button" name="action" value="return">Вернуть на доработку</button><button class="secondary danger-outline" name="action" value="reject">Отклонить позицию</button>{% endif %}
+<a class="button-link secondary cancel-link" href="{% url 'request_detail' item.demand_id %}#position-{{ item.pk }}">Отмена</a></div></form></section>
 {% endif %}
-<p><label for="decision-comment">Комментарий{% if not form %} · обязателен для возврата и отклонения{% endif %}</label>
-<textarea id="decision-comment" name="comment" rows="3" maxlength="2000">{{ request.POST.comment }}</textarea></p>
-<div class="actions">
-{% if form %}<button name="action" value="resubmit">Повторно подать позицию</button>
-{% else %}
-{% if user.role == 'Владелец ресурса' %}<button name="action" value="agree">Согласовать и передать на утверждение</button>{% elif user.role == 'Утверждающий' %}<button name="action" value="approve">Утвердить позицию</button>{% endif %}
-<button class="secondary" name="action" value="return">Вернуть на доработку</button>
-<button class="secondary" name="action" value="reject">Отклонить позицию</button>
-{% endif %}</div></form></section>{% endif %}
 {% endblock %}
