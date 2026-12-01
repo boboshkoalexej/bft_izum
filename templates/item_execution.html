@@ -1,67 +1,27 @@
-{% extends "base.html" %}
+{% extends 'base.html' %}
+{% load l10n %}
 {% block title %}Исполнение позиции №{{ item.number }} · {{ item.demand.number }}{% endblock %}
 {% block content %}
 <a class="back-link" href="{% url 'request_detail' item.demand_id %}#position-{{ item.pk }}">← К карточке заявки {{ item.demand.number }}</a>
-<div class="section-head page-heading">
-  <div><span class="eyebrow">Контроль исполнения</span><h1>Позиция №{{ item.number }}</h1><p>{{ item.category }} · {{ item.demand.number }} · утверждённая редакция {{ item.approved_revision.number|default:"—" }}</p></div>
-  <span class="status-pill" data-status="{{ item.status }}">{{ item.status }}</span>
-</div>
-{% if stale %}
-<section class="card"><p class="error-summary" role="alert">Для этой позиции действия исполнителя недоступны на текущем этапе. Обновите карточку заявки.</p></section>
-{% else %}
-<section class="card">
-  {% if error %}<p class="error-summary" role="alert">{{ error }}</p>
-    {% if error.fields %}<ul class="error-list">{% for field,message in error.fields.items %}<li>{{ field }}: {{ message }}</li>{% endfor %}</ul>{% endif %}
-  {% endif %}
-  <h2>{{ item.approved_revision.requested_name|default:item.category }}</h2>
-  {% include "revision_body.html" with r=item.approved_revision %}
-  {% if item.status == 'Утверждена' %}
-    <h3>Начало исполнения</h3>
-    <p>Позиция утверждена и назначена вам. После начала исполнения можно зафиксировать фактические объёмы, стоимость и отклонения.</p>
-    <form method="post">{% csrf_token %}
-      <input type="hidden" name="version" value="{{ item.current_revision_id }}">
-      <input type="hidden" name="stage" value="{{ item.status }}">
-      <p><label for="start-comment">Комментарий (необязательно)</label><textarea id="start-comment" name="comment" rows="2" maxlength="2000">{{ post_data.comment }}</textarea></p>
-      <button name="action" value="start">Начать исполнение</button>
-    </form>
-  {% elif item.status == 'В исполнении' %}
-    <h3>Фактический результат</h3>
-    <p class="muted">Укажите фактически выполненный объём. Если он отличается от утверждённого плана, обязательно объясните причину.</p>
-    <form method="post">{% csrf_token %}
-      <input type="hidden" name="version" value="{{ item.current_revision_id }}">
-      <input type="hidden" name="stage" value="{{ item.status }}">
-      {% if item.category == 'Виртуализация' %}
-        <p><label for="actual-vcpu">Фактический vCPU</label><input id="actual-vcpu" type="number" min="0" max="2147483647" name="actual_vcpu" required value="{{ post_data.actual_vcpu }}"></p>
-        <p><label for="actual-ram">Фактический RAM, ГБ</label><input id="actual-ram" type="number" min="0" max="2147483647" name="actual_ram" required value="{{ post_data.actual_ram }}"></p>
-        <p><label for="actual-hdd">Фактический HDD, ГБ</label><input id="actual-hdd" type="number" min="0" max="2147483647" name="actual_hdd" required value="{{ post_data.actual_hdd }}"></p>
-      {% else %}
-        <p><label for="actual-quantity">Фактическое количество</label><input id="actual-quantity" type="number" min="1" max="2147483647" name="actual_quantity" required value="{{ post_data.actual_quantity }}"></p>
-      {% endif %}
-      <p><label for="actual-cost">Фактическая стоимость, ₽ (необязательно)</label><input id="actual-cost" type="number" min="0" step="0.01" name="actual_cost" value="{{ post_data.actual_cost }}"></p>
-      <p><label for="deviation-reason">Причина отклонения от плана</label><textarea id="deviation-reason" name="deviation_reason" rows="3" maxlength="2000">{{ post_data.deviation_reason }}</textarea></p>
-      <p><label for="execution-comment">Комментарий о выполнении</label><textarea id="execution-comment" name="comment" rows="3" maxlength="2000" required>{{ post_data.comment }}</textarea></p>
-      <button name="action" value="complete">Зафиксировать исполнение</button>
-    </form>
-  {% elif item.status == 'Исполнена' and execution %}
-    <h3>Фактический результат</h3>
-    {% if item.category == 'Виртуализация' %}
-      <p>vCPU: <strong>{{ execution.actual_vcpu }}</strong> · RAM: <strong>{{ execution.actual_ram }} ГБ</strong> · HDD: <strong>{{ execution.actual_hdd }} ГБ</strong></p>
-    {% else %}
-      <p>Фактическое количество: <strong>{{ execution.actual_quantity }}</strong></p>
-    {% endif %}
-    <p>Фактическая стоимость: <strong>{{ execution.actual_cost|default:"не указана" }}{% if execution.actual_cost %} ₽{% endif %}</strong></p>
-    <p>Дата исполнения: <strong>{{ execution.executed_at|date:'d.m.Y H:i' }}</strong></p>
-    <p>Комментарий: {{ execution.comment }}</p>
-    {% if execution.deviation_reason %}<p><strong>Причина отклонения:</strong> {{ execution.deviation_reason }}</p>{% endif %}
-    <h3>Закрытие позиции</h3>
-    <p>После закрытия позиция перейдёт в конечный статус «Закрыта».</p>
-    <form method="post">{% csrf_token %}
-      <input type="hidden" name="version" value="{{ item.current_revision_id }}">
-      <input type="hidden" name="stage" value="{{ item.status }}">
-      <p><label for="close-comment">Комментарий к закрытию (необязательно)</label><textarea id="close-comment" name="comment" rows="2" maxlength="2000">{{ post_data.comment }}</textarea></p>
-      <button name="action" value="close">Закрыть позицию</button>
-    </form>
-  {% endif %}
-</section>
-{% endif %}
+<div class="section-head page-heading"><div><span class="eyebrow">Контроль исполнения · {{ item.demand.number }}</span><h1>Позиция №{{ item.number }}</h1><p>{{ item.category }} · утверждённая редакция {{ item.approved_revision.number|default:'—' }}</p></div><span class="status-pill" data-status="{{ item.status }}">{{ item.status }}</span></div>
+{% if stale %}<section class="card ui-item"><p class="error-summary" role="alert">Для этой позиции действия исполнителя недоступны на текущем этапе. Обновите карточку заявки.</p><a class="button-link" href="{% url 'request_detail' item.demand_id %}#position-{{ item.pk }}">Вернуться к карточке</a></section>
+{% else %}<section class="card ui-item review-context"><h2>{{ item.approved_revision.requested_name|default:item.category }}</h2>{% include 'position_stage.html' %}{% if error %}<p class="error-summary" role="alert">{{ error }}</p>{% if error.fields %}<ul class="error-list">{% for field,message in error.fields.items %}<li>{{ message }}</li>{% endfor %}</ul>{% endif %}{% endif %}{% include 'revision_body.html' with r=item.approved_revision %}
+{% if execution %}{% include 'execution_summary.html' %}{% endif %}</section>
+<section class="card ui-item decision-panel"><span class="eyebrow">Следующий шаг</span>
+{% if item.status == 'Утверждена' %}<h2>Начало исполнения</h2><p class="muted">Позиция утверждена и назначена вам. После начала исполнения можно зафиксировать фактические объёмы, стоимость и отклонения.</p>
+<form method="post" class="workflow-form">{% csrf_token %}<input type="hidden" name="version" value="{{ item.current_revision_id }}"><input type="hidden" name="stage" value="{{ item.status }}"><div class="ui-form-field"><label for="start-comment">Комментарий (необязательно)</label><textarea id="start-comment" name="comment" rows="3" maxlength="2000">{{ post_data.comment }}</textarea></div><div class="actions"><button name="action" value="start">Начать исполнение</button></div></form>
+{% elif item.status == 'В исполнении' %}<h2>Фактический результат</h2><p class="muted">Укажите фактически выполненный объём. Если он отличается от утверждённого плана, обязательно объясните причину. Не заполняйте стоимость, если она неизвестна.</p>
+<form method="post" class="workflow-form" data-actual-form>{% csrf_token %}<input type="hidden" name="version" value="{{ item.current_revision_id }}"><input type="hidden" name="stage" value="{{ item.status }}">
+<div class="actual-heading"><h3>Фактические объёмы <span class="required">*</span></h3><button type="button" class="secondary" data-fill-plan hidden>Исполнено по плану</button></div>
+<div class="actual-grid">
+{% if item.category == 'Виртуализация' %}
+<div class="ui-form-field"><label for="actual-vcpu">Фактический vCPU</label><input id="actual-vcpu" type="number" min="0" max="2147483647" name="actual_vcpu" required value="{{ post_data.actual_vcpu }}" data-plan="{{ item.approved_revision.vcpu|default_if_none:''|unlocalize }}"><small>План: {{ item.approved_revision.vcpu|default_if_none:'—' }}</small></div>
+<div class="ui-form-field"><label for="actual-ram">Фактический RAM, ГБ</label><input id="actual-ram" type="number" min="0" max="2147483647" name="actual_ram" required value="{{ post_data.actual_ram }}" data-plan="{{ item.approved_revision.ram|default_if_none:''|unlocalize }}"><small>План: {{ item.approved_revision.ram|default_if_none:'—' }}</small></div>
+<div class="ui-form-field"><label for="actual-hdd">Фактический HDD, ГБ</label><input id="actual-hdd" type="number" min="0" max="2147483647" name="actual_hdd" required value="{{ post_data.actual_hdd }}" data-plan="{{ item.approved_revision.hdd|default_if_none:''|unlocalize }}"><small>План: {{ item.approved_revision.hdd|default_if_none:'—' }}</small></div>
+{% else %}<div class="ui-form-field"><label for="actual-quantity">Фактическое количество</label><input id="actual-quantity" type="number" min="1" max="2147483647" name="actual_quantity" required value="{{ post_data.actual_quantity }}" data-plan="{{ item.approved_revision.quantity|default_if_none:''|unlocalize }}"><small>План: {{ item.approved_revision.quantity|default_if_none:'—' }}</small></div>{% endif %}
+</div><div class="ui-form-field"><label for="actual-cost">Фактическая стоимость, ₽ (необязательно)</label><input id="actual-cost" type="number" min="0" step="0.01" name="actual_cost" value="{{ post_data.actual_cost }}" data-plan-cost="{{ item.approved_revision.estimated_cost|default_if_none:''|unlocalize }}"><small>План: {{ item.approved_revision.estimated_cost|default_if_none:'не рассчитан' }} {{ item.approved_revision.cost_period }}</small></div>
+<p class="note" data-deviation-status aria-live="polite" hidden></p>
+<div class="ui-form-field"><label for="deviation-reason">Причина отклонения от плана</label><textarea id="deviation-reason" name="deviation_reason" rows="3" maxlength="2000">{{ post_data.deviation_reason }}</textarea></div><div class="ui-form-field"><label for="execution-comment">Комментарий о выполнении <span class="required">*</span></label><textarea id="execution-comment" name="comment" rows="3" maxlength="2000" required>{{ post_data.comment }}</textarea></div><div class="actions"><button name="action" value="complete">Зафиксировать исполнение</button></div></form>
+{% elif item.status == 'Исполнена' and execution %}<h2>Закрытие позиции</h2><p class="muted">Сверьте фактические показатели выше. После закрытия позиция перейдёт в конечный статус «Закрыта».</p><form method="post" class="workflow-form">{% csrf_token %}<input type="hidden" name="version" value="{{ item.current_revision_id }}"><input type="hidden" name="stage" value="{{ item.status }}"><div class="ui-form-field"><label for="close-comment">Комментарий к закрытию (необязательно)</label><textarea id="close-comment" name="comment" rows="3" maxlength="2000">{{ post_data.comment }}</textarea></div><div class="actions"><button name="action" value="close">Закрыть позицию</button></div></form>
+{% else %}<p>Нет доступного действия. Откройте карточку заявки.</p>{% endif %}</section>{% endif %}
 {% endblock %}
