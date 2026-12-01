@@ -10,6 +10,7 @@ from django.utils import timezone
 from portal.models import (Category, Demand, DemandItem, Execution, History, ItemStatus,
                             Reservation, Revision, Role, ResourcePool, User)
 from .domain import aggregate_status
+from .costing import has_deficit
 from .submission import (CATEGORIES, OPERATIONS, RESOURCES, assess_shared_pools,
                          current_tariff, profile_for, validate_item)
 
@@ -101,7 +102,7 @@ def resubmit(item, actor, data):
         number=item.current_revision.number+1, **values)
     item.pool = pool
     item.owner_id, item.approver_id, item.executor_id = route.owner_id, route.approver_id, route.executor_id
-    item.over_capacity = any(values['deficit_details'].values())
+    item.over_capacity = has_deficit(values)
 
 
 def _record_history(item, actor, action, previous, target, comment=''):

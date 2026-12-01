@@ -8,6 +8,7 @@ from django.db.models import Q
 from portal.models import (CatalogItem, Category, DemandItem, History, ItemStatus,
                            ConsumptionProfile, ResourcePool, Revision, Role, RoutingRule, Tariff)
 from .domain import monthly_cost
+from .costing import catalog_estimate, mark_shared_warning, has_deficit
 
 CATEGORIES = {'equipment': Category.EQUIPMENT, 'software': Category.SOFTWARE, 'vm': Category.VM}
 RESOURCES = ('vcpu', 'ram', 'hdd')
@@ -143,6 +144,10 @@ def validate_item(data, user, tariff, tariff_issue, profile):
                 notes.append('Каталог запрещает утверждение позиции.')
             elif matches[0].in_registry is None:
                 notes.append('Принадлежность к реестру не подтверждена.')
+            estimate, cost_warning = catalog_estimate(matches[0], values['quantity'])
+            values.update(estimate)
+            if cost_warning:
+                notes.append(cost_warning)
         else:
             notes.append('Нет однозначного соответствия каталогу. Требуется сверка до утверждения.')
 
@@ -184,14 +189,14 @@ def assess_shared_pools(checked):
                     details.setdefault('shared_deficit', {})[resource] = requested-free
                     details['warnings'].append(f'{pool.name}: суммарный дефицит {resource} — {requested-free}. '
                                                f'Позиции вместе запрашивают {requested}, доступно {free}.')
-                    revision['validation_status'] = 'Предупреждение'
+                    mark_shared_warning(revision)
 
 
 def save_item(demand, number, checked):
     category, pool, route, values = checked
     item = DemandItem.objects.create(demand=demand, number=number, category=category, pool=pool,
         status=ItemStatus.REVIEW, owner_id=route.owner_id, approver_id=route.approver_id,
-        executor_id=route.executor_id, over_capacity=any(values['deficit_details'].values()))
+        executor_id=route.executor_id, over_capacity=has_deficit(values))
     revision = Revision.objects.create(item=item, number=1, **values)
     item.current_revision = revision
     item.save(update_fields=['current_revision'])

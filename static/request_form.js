@@ -177,6 +177,38 @@
         }
       }else if(action==='preview'){
         notice(result.message);box.append(node('p','Проверено позиций: '+positions.length));
+        // C5: authoritative estimates from the server, not the browser cache.
+        const periods = {'разово':'разово','месяц':'в месяц','год':'в год'};
+        const amountText = (amount,period) => amount === null || amount === undefined ? 'Не рассчитана' :
+          Number(amount).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽ '+(periods[period] || '');
+        const labels = {vcpu:'vCPU',ram:'RAM, ГБ',hdd:'HDD, ГБ'};
+        if(Array.isArray(result.estimates)){
+          box.append(node('h3','Расчёт сервера по позициям'));
+          for(const row of result.estimates){
+            const card=node('article','','position-card');
+            card.append(node('h3','№'+row.number+' · '+row.category),
+                        node('p',amountText(row.estimated_cost,row.cost_period)),
+                        node('p','Проверка: '+row.validation_status));
+            if(row.test_estimate)card.append(node('small','Стендовая оценка, не финансовый норматив.'));
+            if(row.tariff_version)card.append(node('small','Тариф: '+row.tariff_version));
+            if(row.available){
+              card.append(node('p','Пул: '+row.pool));
+              for(const [r,label] of Object.entries(labels)){
+                const deficit=row.deficit?.[r];
+                card.append(node('p',label+': запрошено '+(row.requested?.[r]??'—')+
+                  ', свободно '+(row.available[r]??'неизвестно')+
+                  ', дефицит '+(deficit??'не проверен'), deficit>0?'warning':''));
+                if(row.shared_deficit?.[r]>0)card.append(node('p','Общий дефицит пула '+label+': '+row.shared_deficit[r],'warning'));
+              }
+            }
+            box.append(card);
+          }
+          box.append(node('h3','Итоги по периодам (известные суммы)'));
+          for(const [period,value] of Object.entries(result.totals_by_period||{}))
+            box.append(node('p',amountText(value,period)));
+          if(result.unknown_cost_count)box.append(node('p','Позиций без расчёта: '+result.unknown_cost_count,'warning'));
+          box.append(node('small','Разные периоды не складываются. Остатки проверяются повторно при утверждении.'));
+        }
         for(const msg of result.warnings)box.append(node('p',msg,'warning'));
       }else{
         try{localStorage.removeItem(storedKey);localStorage.removeItem(key);}catch{}
