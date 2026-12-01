@@ -8,6 +8,7 @@ from django.db import connection, DatabaseError, transaction
 from django.http import JsonResponse, Http404, HttpResponseForbidden
 from django.shortcuts import render, redirect, get_object_or_404
 from django.db.models import Prefetch
+from .analytics import unread_count
 from .forms import CorrectionForm
 from .services.workflow import (STAGE, EXECUTION_STATES, WorkflowError, initial_fields,
                                 is_assigned, transition, transition_execution, revision_changes)
@@ -37,7 +38,7 @@ def dashboard(request):
         inbox = items.filter(status=stage).order_by('updated_at', 'pk') if stage else items.none()
     if request.user.role != Role.INITIATOR:
         inbox = inbox.exclude(demand__initiator=request.user)
-    return render(request,'dashboard.html',{'inbox':inbox,'demands':demands.order_by('-created_at'),'count':demands.count(),'item_count':items.count()})
+    return render(request,'dashboard.html',{'unread':unread_count(request.user),'inbox':inbox,'demands':demands.order_by('-created_at'),'count':demands.count(),'item_count':items.count()})
 
 @login_required
 @require_GET

@@ -1,8 +1,13 @@
 from django.urls import path
 from django.contrib.auth import views as auth_views
-from portal import views
+from portal import views, analytics
 
 urlpatterns = [
+    path('statistics/',analytics.statistics,name='statistics'),
+    path('deadlines/',analytics.deadlines,name='deadlines'),
+    path('reports/plan-fact/',analytics.plan_fact,name='plan_fact'),
+    path('notifications/',analytics.notifications,name='notifications'),
+    path('notifications/<int:pk>/read/',analytics.read_notice,name='read_notice'),
     path('', views.dashboard, name='dashboard'),
     path('login/', auth_views.LoginView.as_view(), name='login'),
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),

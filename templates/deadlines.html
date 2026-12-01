@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% load static %}{% block title %}Сроки · ИЗЮМ{% endblock %}{% block content %}
+<h1>Сроки по позициям</h1><p>Стендовые нормативы в календарных часах. Ближайшие и пропущенные сроки показаны первыми.</p>
+{% include 'analytics_filters.html' with show_late=True %}
+<section class="card"><h2>Просрочено на момент открытия: {{ overdue }}</h2><div class="scroll"><table><thead><tr><th>Заявка и позиция</th><th>Этап</th><th>Срок, МСК</th><th>Таймер</th></tr></thead><tbody>{% for due,item,late in page %}<tr><td><a href="{% url 'request_detail' item.demand_id %}#position-{{ item.pk }}">{{ item.demand.number }} · №{{ item.number }}</a></td><td>{{ item.status }}</td><td>{{ due|date:"d.m.Y H:i" }}</td><td data-due="{{ due|date:'U' }}">{% if late %}Просрочено{% else %}В срок{% endif %}</td></tr>{% empty %}<tr><td colspan="4">Нет открытых позиций по выбранным условиям.</td></tr>{% endfor %}</tbody></table></div></section>
+{% include 'analytics_pages.html' %}<script defer src="{% static 'deadline-clock.js' %}"></script>{% endblock %}

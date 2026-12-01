@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block title %}Статистика · ИЗЮМ{% endblock %}{% block content %}
+<h1>Статистика заявок</h1><p>Текущее состояние позиций по дате регистрации заявки.</p>
+{% include 'analytics_filters.html' %}
+<div class="stats"><div class="card metric"><small>Заявки</small><strong>{{ demands }}</strong></div><div class="card metric"><small>Позиции</small><strong>{{ total }}</strong></div><div class="card metric"><small>Закрытые позиции</small><strong>{{ closed }}</strong></div></div>
+{% for title,rows in groups %}<section class="card"><h2>{{ title }}</h2>{% for label,count,percent in rows %}<p>{{ label }} · <b>{{ count }}</b> ({{ percent }} %)<br><progress max="100" value="{{ percent }}" aria-label="{{ label }}"></progress></p>{% empty %}<p>Нет позиций по выбранным условиям.</p>{% endfor %}</section>{% endfor %}{% endblock %}

@@ -210,3 +210,10 @@ class Execution(models.Model):
     executed_at = models.DateTimeField(null=True,db_column='исполнена_в')
     closed_at = models.DateTimeField(null=True,db_column='закрыта_в')
     class Meta: db_table = 'исполнение_позиций'
+
+class NotificationRead(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    event = models.ForeignKey(History, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user','event'], name='unique_notice_read')]

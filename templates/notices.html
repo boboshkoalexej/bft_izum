@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Уведомления · ИЗЮМ{% endblock %}{% block content %}
+<h1>Уведомления</h1><p>Действия других участников по доступным вам позициям. Сначала показаны последние события.</p>
+{% for event in page %}<article class="card"><strong>{{ event.action }}</strong> · {{ event.created_at|date:"d.m.Y H:i" }} · {{ event.user.full_name }}
+<p><a href="{% url 'request_detail' event.item.demand_id %}#position-{{ event.item_id }}">{{ event.item.demand.number }} · позиция №{{ event.item.number }}</a> · редакция {{ event.revision.number }} · {{ event.to_status }}</p>
+{% if event.comment %}<p>{{ event.comment }}</p>{% endif %}{% if event.seen %}<small>Прочитано</small>{% else %}<form method="post" action="{% url 'read_notice' event.pk %}">{% csrf_token %}<button class="secondary">Отметить прочитанным</button></form>{% endif %}</article>
+{% empty %}<p>Уведомлений пока нет.</p>{% endfor %}{% include 'analytics_pages.html' %}{% endblock %}

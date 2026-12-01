@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% block title %}Рабочее пространство · ИЗЮМ{% endblock %}
-{% block content %}
+{% block content %}{% if unread %}<p class="card"><a href="{% url 'notifications' %}">Непрочитанные уведомления: {{ unread }}</a></p>{% endif %}
 <section class="hero ui-hero">
   <div class="hero-content">
     <span class="eyebrow">Рабочее пространство / {{ user.role }}</span>
